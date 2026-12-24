@@ -1,0 +1,13 @@
+backend/.env
+backend/logistics.db
+backend/logistics.db-wal
+backend/logistics.db-shm
+backend/node_modules/
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+.venv/
+.env
+.env.*
+!.env.example
+/package-lock.json
