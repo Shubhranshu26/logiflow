@@ -4,7 +4,7 @@ import { PublicNav } from "./Home.jsx";
 import { PreviewNote, TrackingPanel } from "../components/ShipmentViews.jsx";
 import { logisticsApi } from "../api.js";
 
-export default function Track({ user }) {
+export default function Track({ user, demoAccounts }) {
   return (
     <main className="public-track">
       <PublicNav user={user} compact />
@@ -17,7 +17,9 @@ export default function Track({ user }) {
         </div>
         <h1>Follow every mile.</h1>
         <p>Enter your tracking ID to see the latest shipment updates.</p>
-        <PreviewNote>Try demo tracking ID LF-20481</PreviewNote>
+        {demoAccounts && (
+          <PreviewNote>Try demo tracking ID LF-20481</PreviewNote>
+        )}
         <TrackingPanel shipments={[]} onLookup={logisticsApi.track} />
       </section>
     </main>

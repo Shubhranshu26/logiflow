@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -23,12 +23,13 @@ import {
   RefreshCw,
   Route,
   ShieldCheck,
+  Settings2,
   Truck,
   Users,
   Warehouse,
   X,
 } from "lucide-react";
-import { authApi, logisticsApi } from "../api.js";
+import { authApi, logisticsApi, operationsApi } from "../api.js";
 import Brand from "../components/Brand.jsx";
 import {
   PreviewNote,
@@ -38,14 +39,23 @@ import {
 import {
   BookingForm,
   InvoiceView,
-  ReportView,
   RouteView,
   ShipmentModule,
   SupportView,
-  TeamView,
   WarehouseView,
 } from "../components/WorkspaceModules.jsx";
 import { roleConfig } from "../workflow.js";
+import {
+  UserManagement,
+  WarehouseManagement,
+  FleetManagement,
+  DeliveryPreferences,
+  DeliveryRules,
+  NotificationCenter,
+  ReceivingDesk,
+} from "../components/OperationsViews.jsx";
+
+const AnalyticsView = lazy(() => import("../components/AnalyticsView.jsx"));
 
 const icons = {
   LayoutDashboard,
@@ -62,6 +72,8 @@ const icons = {
   Boxes,
   Truck,
   History,
+  Settings2,
+  Bell,
 };
 
 function statCards(shipments, role) {
@@ -355,8 +367,8 @@ export default function Dashboard({ user, onLogout }) {
     setSigningOut(true);
     try {
       await authApi.logout();
+      navigate("/", { replace: true });
       onLogout();
-      navigate("/");
     } catch (requestError) {
       setError(requestError.message);
       setSigningOut(false);
@@ -394,7 +406,14 @@ export default function Dashboard({ user, onLogout }) {
         />
       );
     if (section === "book")
-      return <BookingForm onCreate={createBooking} saving={saving} />;
+      return (
+        <BookingForm
+          onCreate={createBooking}
+          saving={saving}
+          rules={workspace.rules}
+          preferences={workspace.preferences}
+        />
+      );
     if (section === "tracking")
       return (
         <TrackingPanel
@@ -406,11 +425,79 @@ export default function Dashboard({ user, onLogout }) {
           warehouses={workspace.warehouses}
           agents={workspace.agents}
           onSuggest={logisticsApi.suggestAllocation}
+          onOperation={(id, operation) =>
+            mutate(() => operationsApi.shipmentOperation(id, operation))
+          }
+          onPriority={
+            user.role === "admin"
+              ? (id, priority) =>
+                  mutate(() => operationsApi.setPriority(id, priority))
+              : undefined
+          }
           saving={saving}
         />
       );
     if (section === "warehouses")
-      return <WarehouseView warehouses={workspace.warehouses} />;
+      return user.role === "admin" ? (
+        <WarehouseManagement
+          warehouses={workspace.warehouses}
+          users={workspace.users || []}
+          onSave={(id, details) =>
+            mutate(() => operationsApi.saveWarehouse(id, details))
+          }
+          saving={saving}
+        />
+      ) : (
+        <WarehouseView warehouses={workspace.warehouses} />
+      );
+    if (section === "incoming")
+      return (
+        <ReceivingDesk
+          shipments={records}
+          onSelect={selectShipment}
+          onOperation={(id, operation) =>
+            mutate(() => operationsApi.shipmentOperation(id, operation))
+          }
+          saving={saving}
+        />
+      );
+    if (section === "fleet")
+      return (
+        <FleetManagement
+          fleet={workspace.fleet || []}
+          agents={workspace.agents || []}
+          readOnly={user.role !== "admin"}
+          onSave={(id, details) =>
+            mutate(() => operationsApi.saveVehicle(id, details))
+          }
+          saving={saving}
+        />
+      );
+    if (section === "rules")
+      return (
+        <DeliveryRules
+          rules={workspace.rules}
+          onSave={(details) => mutate(() => operationsApi.saveRules(details))}
+          saving={saving}
+        />
+      );
+    if (section === "preferences")
+      return (
+        <DeliveryPreferences
+          preferences={workspace.preferences}
+          onSave={(details) =>
+            mutate(() => operationsApi.savePreferences(details))
+          }
+          saving={saving}
+        />
+      );
+    if (section === "notifications")
+      return (
+        <NotificationCenter
+          notifications={workspace.notifications}
+          onSelect={selectShipment}
+        />
+      );
     if (section === "inventory")
       return (
         <div className="inventory-view">
@@ -426,7 +513,16 @@ export default function Dashboard({ user, onLogout }) {
           />
         </div>
       );
-    if (section === "team") return <TeamView team={workspace.team} />;
+    if (section === "team")
+      return (
+        <UserManagement
+          users={workspace.users || []}
+          onSave={(id, details) =>
+            mutate(() => operationsApi.saveUser(id, details))
+          }
+          saving={saving}
+        />
+      );
     if (section === "routes")
       return (
         <RouteView
@@ -435,7 +531,14 @@ export default function Dashboard({ user, onLogout }) {
           onSelect={selectShipment}
         />
       );
-    if (section === "reports") return <ReportView shipments={records} />;
+    if (section === "reports")
+      return (
+        <AnalyticsView
+          shipments={records}
+          warehouses={workspace.warehouses}
+          agents={workspace.agents}
+        />
+      );
     if (section === "invoices") return <InvoiceView shipments={records} />;
     if (section === "support")
       return (
@@ -444,6 +547,12 @@ export default function Dashboard({ user, onLogout }) {
           shipments={records}
           onSubmit={submitSupport}
           onResolve={user.role === "admin" ? resolveSupport : undefined}
+          onApproveReturn={
+            user.role === "admin"
+              ? (id) => mutate(() => operationsApi.approveReturn(id))
+              : undefined
+          }
+          onSelect={selectShipment}
           saving={saving}
         />
       );
@@ -608,28 +717,39 @@ export default function Dashboard({ user, onLogout }) {
                       <p>{user.email}</p>
                     </div>
                   </div>
-                  {(workspace?.notifications || []).map((event) => (
-                    <div className="notification-item" key={event.id}>
-                      <span className="round-icon">
-                        <Package size={20} />
-                      </span>
-                      <div>
-                        <strong>
-                          {event.shipmentId} · {event.status}
-                        </strong>
-                        <p>{new Date(event.occurredAt).toLocaleString()}</p>
-                        <button
-                          className="text-button"
-                          onClick={() => {
-                            selectShipment(event.shipmentId);
-                            setNoticeOpen(false);
-                          }}
-                        >
-                          Open tracking <ArrowRight size={14} />
-                        </button>
+                  {(workspace?.notifications || [])
+                    .slice(0, 12)
+                    .map((event) => (
+                      <div className="notification-item" key={event.id}>
+                        <span className="round-icon">
+                          <Package size={20} />
+                        </span>
+                        <div>
+                          <strong>
+                            {event.shipmentId} · {event.status}
+                          </strong>
+                          <p>{new Date(event.occurredAt).toLocaleString()}</p>
+                          <button
+                            className="text-button"
+                            onClick={() => {
+                              selectShipment(event.shipmentId);
+                              setNoticeOpen(false);
+                            }}
+                          >
+                            Open tracking <ArrowRight size={14} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      go("notifications");
+                      setNoticeOpen(false);
+                    }}
+                  >
+                    View all notifications <ArrowRight size={14} />
+                  </button>
                   {!workspace?.notifications.length && (
                     <p>No shipment updates yet.</p>
                   )}

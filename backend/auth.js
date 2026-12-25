@@ -89,7 +89,7 @@ router.post("/register", async (request, response) => {
     });
   } catch (error) {
     if (
-      error.code === "SQLITE_CONSTRAINT" &&
+      error.code?.startsWith("SQLITE_CONSTRAINT") &&
       error.message.includes("users.email")
     )
       return response

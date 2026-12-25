@@ -19,7 +19,7 @@ const demoAccounts = [
   { name: "Agent", email: "agent@logiflow.test", password: "Agent@123" },
 ];
 
-export default function Login({ onAuthenticated }) {
+export default function Login({ onAuthenticated, demoAccounts: demoEnabled }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -96,25 +96,27 @@ export default function Login({ onAuthenticated }) {
       <p className="auth-switch">
         New to LogiFlow? <Link to="/register">Create an account</Link>
       </p>
-      <div className="demo-access">
-        <p>Try a demo workspace</p>
-        <div>
-          {demoAccounts.map((account) => (
-            <button
-              type="button"
-              key={account.name}
-              onClick={() => {
-                setEmail(account.email);
-                setPassword(account.password);
-                setError("");
-              }}
-            >
-              {account.name}
-            </button>
-          ))}
+      {demoEnabled && (
+        <div className="demo-access">
+          <p>Try a demo workspace</p>
+          <div>
+            {demoAccounts.map((account) => (
+              <button
+                type="button"
+                key={account.name}
+                onClick={() => {
+                  setEmail(account.email);
+                  setPassword(account.password);
+                  setError("");
+                }}
+              >
+                {account.name}
+              </button>
+            ))}
+          </div>
+          <small>Select a role to fill in its demo credentials.</small>
         </div>
-        <small>Select a role to fill in its demo credentials.</small>
-      </div>
+      )}
     </AuthLayout>
   );
 }

@@ -36,6 +36,7 @@ export const authApi = {
     }),
   logout: () => apiRequest("/auth/logout", { method: "POST" }),
   currentUser: () => apiRequest("/auth/me"),
+  health: () => apiRequest("/health"),
   dashboard: () => apiRequest("/dashboard"),
 };
 
@@ -70,4 +71,44 @@ export const logisticsApi = {
       method: "PATCH",
       body: JSON.stringify({ status: "Resolved" }),
     }),
+};
+
+export const operationsApi = {
+  saveUser: (id, details) =>
+    apiRequest(id ? `/operations/users/${id}` : "/operations/users", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(details),
+    }),
+  saveWarehouse: (id, details) =>
+    apiRequest(id ? `/operations/warehouses/${id}` : "/operations/warehouses", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(details),
+    }),
+  saveVehicle: (id, details) =>
+    apiRequest(id ? `/operations/fleet/${id}` : "/operations/fleet", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(details),
+    }),
+  saveRules: (details) =>
+    apiRequest("/operations/rules", {
+      method: "PATCH",
+      body: JSON.stringify(details),
+    }),
+  savePreferences: (details) =>
+    apiRequest("/operations/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(details),
+    }),
+  shipmentOperation: (id, operation) =>
+    apiRequest(`/operations/shipments/${encodeURIComponent(id)}/operation`, {
+      method: "PATCH",
+      body: JSON.stringify({ operation }),
+    }),
+  setPriority: (id, priority) =>
+    apiRequest(`/operations/shipments/${encodeURIComponent(id)}/priority`, {
+      method: "PATCH",
+      body: JSON.stringify({ priority }),
+    }),
+  approveReturn: (id) =>
+    apiRequest(`/operations/support/${id}/return`, { method: "POST" }),
 };

@@ -8,7 +8,7 @@ import {
   Truck,
   Warehouse,
 } from "lucide-react";
-import { currency } from "../workflow.js";
+import { cities, currency, deliveryWindows, priorities } from "../workflow.js";
 import { logisticsApi } from "../api.js";
 import {
   ExportButton,
@@ -18,9 +18,7 @@ import {
   StatusPill,
 } from "./ShipmentViews.jsx";
 
-const cities = ["Mumbai", "Delhi", "Pune", "Bengaluru", "Chennai", "Jaipur"];
-
-export function BookingForm({ onCreate, saving }) {
+export function BookingForm({ onCreate, saving, rules, preferences }) {
   const [form, setForm] = useState({
     sender: "",
     recipient: "",
@@ -32,12 +30,31 @@ export function BookingForm({ onCreate, saving }) {
     distance: "1400",
     dimensions: "",
     category: "General",
-    service: "Standard",
+    service: preferences?.service || "Standard",
+    priority: "Normal",
+    deliveryWindow: preferences?.deliveryWindow || "Any time",
+    deliveryInstructions: preferences?.instructions || "",
   });
   const [error, setError] = useState("");
   const multiplier = { Standard: 1, Express: 1.5, "Same-day": 2 }[form.service];
+  const rates = rules || {
+    baseCharge: 65,
+    perKg: 35,
+    perKm: 0.6,
+    highMultiplier: 1.15,
+    urgentMultiplier: 1.3,
+  };
+  const priorityMultiplier = {
+    Normal: 1,
+    High: rates.highMultiplier,
+    Urgent: rates.urgentMultiplier,
+  }[form.priority];
   const estimate = Math.round(
-    (65 + Number(form.weight) * 35 + Number(form.distance) * 0.6) * multiplier,
+    (rates.baseCharge +
+      Number(form.weight) * rates.perKg +
+      Number(form.distance) * rates.perKm) *
+      multiplier *
+      priorityMultiplier,
   );
   const field = (name) => ({
     name,
@@ -177,6 +194,34 @@ export function BookingForm({ onCreate, saving }) {
             </label>
           ))}
         </div>
+        <h3>Delivery preferences</h3>
+        <div className="form-grid">
+          <label>
+            Priority
+            <select {...field("priority")}>
+              {priorities.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Delivery window
+            <select {...field("deliveryWindow")}>
+              {deliveryWindows.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <label className="wide-field">
+            Instructions
+            <textarea
+              {...field("deliveryInstructions")}
+              maxLength={500}
+              placeholder="Optional delivery instructions"
+              rows={3}
+            />
+          </label>
+        </div>
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -196,6 +241,9 @@ export function BookingForm({ onCreate, saving }) {
         <div className="quote-lines">
           <span>
             Service <b>{form.service}</b>
+          </span>
+          <span>
+            Priority <b>{form.priority}</b>
           </span>
           <span>
             Parcel weight <b>{form.weight || 0} kg</b>
@@ -267,48 +315,6 @@ export function WarehouseView({ warehouses }) {
         </article>
       ))}
     </div>
-  );
-}
-
-export function TeamView({ team }) {
-  return (
-    <section className="glass-panel module-card">
-      <div className="panel-title">
-        <div>
-          <h2>Operations team</h2>
-          <p>Staff accounts and availability</p>
-        </div>
-      </div>
-      <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Team member</th>
-              <th>Role</th>
-              <th>Location</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {team.map((member) => (
-              <tr key={member.name}>
-                <td>
-                  <div className="shipment-id">
-                    <span>{member.name[0]}</span>
-                    <strong>{member.name}</strong>
-                  </div>
-                </td>
-                <td>{member.role}</td>
-                <td>{member.location}</td>
-                <td>
-                  <StatusPill status={member.status} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 
@@ -440,87 +446,6 @@ export function RouteView({ shipments, plans = [], onSelect }) {
   );
 }
 
-export function ReportView({ shipments }) {
-  const delivered = shipments.filter(
-    (item) => item.status === "Delivered",
-  ).length;
-  const failed = shipments.filter((item) => item.status === "Failed").length;
-  const totals = [
-    ["Shipments", shipments.length],
-    [
-      "Pending",
-      shipments.filter((item) =>
-        ["Booked", "Processing", "Ready for dispatch"].includes(item.status),
-      ).length,
-    ],
-    [
-      "In transit",
-      shipments.filter((item) =>
-        ["In transit", "Out for delivery"].includes(item.status),
-      ).length,
-    ],
-    [
-      "Cancelled",
-      shipments.filter((item) => item.status === "Cancelled").length,
-    ],
-    [
-      "Delivery success",
-      delivered + failed
-        ? `${Math.round((delivered / (delivered + failed)) * 100)}%`
-        : "—",
-    ],
-    [
-      "Delivered",
-      shipments.filter((item) => item.status === "Delivered").length,
-    ],
-    ["Delayed", shipments.filter((item) => item.status === "Delayed").length],
-    [
-      "Charges",
-      currency(shipments.reduce((sum, item) => sum + item.charge, 0)),
-    ],
-  ];
-  return (
-    <section className="glass-panel module-card">
-      <div className="panel-title">
-        <div>
-          <h2>Shipment performance</h2>
-          <p>Calculated from database shipment records.</p>
-        </div>
-        <ExportButton shipments={shipments} />
-      </div>
-      <div className="report-metrics">
-        {totals.map(([label, value]) => (
-          <div key={label}>
-            <small>{label}</small>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </div>
-      <h3>Service distribution</h3>
-      <div className="chart-bars">
-        {["Standard", "Express", "Same-day"].map((service) => {
-          const count = shipments.filter(
-            (item) => item.service === service,
-          ).length;
-          return (
-            <div key={service}>
-              <span>{service}</span>
-              <div className="bar-track">
-                <span
-                  style={{
-                    width: `${(count / Math.max(shipments.length, 1)) * 100}%`,
-                  }}
-                />
-              </div>
-              <strong>{count}</strong>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 export function InvoiceView({ shipments }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -530,9 +455,11 @@ export function InvoiceView({ shipments }) {
     try {
       const { invoice } = await logisticsApi.invoice(id);
       const lines = [
-        "LOGIFLOW · SHIPMENT CHARGE STATEMENT",
+        "LOGIFLOW · SHIPMENT INVOICE / BOOKING RECEIPT",
         `Reference: ${invoice.number}`,
         `Tracking ID: ${invoice.trackingId}`,
+        `Shipment reference: ${invoice.shipmentNumber || invoice.trackingId}`,
+        `Priority: ${invoice.priority || "Normal"}`,
         `Booked: ${invoice.date}`,
         `Sender: ${invoice.sender}`,
         `Recipient: ${invoice.recipient}`,
@@ -622,6 +549,8 @@ export function SupportView({
   shipments,
   onSubmit,
   onResolve,
+  onApproveReturn,
+  onSelect,
   saving,
 }) {
   const [submitted, setSubmitted] = useState(false);
@@ -732,7 +661,20 @@ export function SupportView({
                       {item.requester} · {item.description}
                     </small>
                   </td>
-                  <td>{item.shipmentId}</td>
+                  <td>
+                    {item.shipmentId}
+                    {item.returnShipmentId && (
+                      <small>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => onSelect(item.returnShipmentId)}
+                        >
+                          Return: {item.returnShipmentId}
+                        </button>
+                      </small>
+                    )}
+                  </td>
                   <td>{item.type}</td>
                   <td>
                     <StatusPill status={item.status} />
@@ -740,13 +682,40 @@ export function SupportView({
                   {onResolve && (
                     <td>
                       {item.status === "Open" && (
-                        <button
-                          className="button secondary-button"
-                          disabled={saving}
-                          onClick={() => onResolve(item.id)}
-                        >
-                          Resolve
-                        </button>
+                        <div className="table-actions">
+                          {item.type === "Return request" &&
+                            onApproveReturn && (
+                              <button
+                                className="button dark-button"
+                                disabled={saving}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      "Approve the return and create a reverse shipment?",
+                                    )
+                                  )
+                                    onApproveReturn(item.id);
+                                }}
+                              >
+                                Approve return
+                              </button>
+                            )}
+                          <button
+                            className="button secondary-button"
+                            disabled={saving}
+                            onClick={() => {
+                              if (
+                                item.type !== "Return request" ||
+                                window.confirm("Decline this return request?")
+                              )
+                                onResolve(item.id);
+                            }}
+                          >
+                            {item.type === "Return request"
+                              ? "Decline"
+                              : "Resolve"}
+                          </button>
+                        </div>
                       )}
                     </td>
                   )}

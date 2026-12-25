@@ -11,3 +11,4 @@ frontend/dist/
 .env.*
 !.env.example
 /package-lock.json
+.vercel

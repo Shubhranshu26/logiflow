@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { get, run } from "./database.js";
+import { get, run, withTransaction } from "./database.js";
 
 const demoUsers = [
   {
@@ -46,13 +46,16 @@ const demoUsers = [
   },
 ];
 
-export async function seedDemoUsers() {
+export async function seedDemoUsers(passwords = {}) {
   for (const user of demoUsers) {
     const existing = await get("SELECT id FROM users WHERE email = ?", [
       user.email,
     ]);
     if (existing) continue;
-    const passwordHash = await bcrypt.hash(user.password, 12);
+    const passwordHash = await bcrypt.hash(
+      passwords[user.role] || user.password,
+      12,
+    );
     await run(
       "INSERT OR IGNORE INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)",
       [user.fullName, user.email, passwordHash, user.role],
@@ -108,11 +111,6 @@ export async function seedOperations() {
       "INSERT OR IGNORE INTO warehouses(name, city, location, capacity, manager_id) VALUES (?, ?, ?, ?, ?)",
       [name, city, location, capacity, managerId],
     );
-    if (managerId)
-      await run(
-        "UPDATE warehouses SET manager_id = ? WHERE name = ? AND manager_id IS NULL AND NOT EXISTS (SELECT 1 FROM warehouses WHERE manager_id = ?)",
-        [managerId, name, managerId],
-      );
   }
   if (alex)
     await run(
@@ -124,6 +122,16 @@ export async function seedOperations() {
       "INSERT OR IGNORE INTO delivery_agents(user_id, city, capacity) VALUES (?, 'Bengaluru', 12)",
       [maya.id],
     );
+  for (const [registration, type, payload, city, agentId] of [
+    ["MH-01-LF-1001", "Van", 500, "Mumbai", alex?.id],
+    ["KA-01-LF-1002", "Truck", 1500, "Bengaluru", maya?.id],
+    ["DL-01-LF-1003", "Van", 600, "Delhi", null],
+  ]) {
+    await run(
+      "INSERT OR IGNORE INTO fleet_vehicles(registration, vehicle_type, payload_kg, city, agent_id) VALUES (?, ?, ?, ?, ?)",
+      [registration, type, payload, city, agentId || null],
+    );
+  }
   if (!customer) return;
 
   const samples = [
@@ -257,39 +265,60 @@ export async function seedOperations() {
       warehouse,
     ]);
     const eta = new Date(Date.now() + days * 86400000).toISOString();
+    const sampleIndex = Number(id.slice(-2)) - 81;
+    const stage = status === "Delayed" ? 4 : stages.indexOf(status);
+    const createdAt = new Date(
+      Date.now() - (sampleIndex * 24 + stage * 4 + 1) * 3600000,
+    )
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ");
+    const currentAt = new Date(
+      Date.parse(`${createdAt.replace(" ", "T")}Z`) + stage * 4 * 3600000,
+    )
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ");
     const multiplier = { Standard: 1, Express: 1.5, "Same-day": 2 }[service];
     const charge = Math.round((65 + weight * 35 + distance * 0.6) * multiplier);
     // A stable ID keeps seed records from overwriting any changes on later startups.
-    const inserted = await run(
-      `INSERT OR IGNORE INTO shipments(id, customer_id, sender, recipient, origin, destination, origin_address, destination_address, weight, distance, dimensions, category, service, charge, status, warehouse_id, agent_id, eta)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '20 × 20 × 20', 'General', ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        customer.id,
-        "Demo Customer",
-        recipient,
-        origin,
-        destination,
-        `Demo pickup, ${origin}`,
-        `Demo delivery, ${destination}`,
-        weight,
-        distance,
-        service,
-        charge,
-        status,
-        storage?.id || null,
-        agentId || null,
-        eta,
-      ],
-    );
-    if (inserted.changes) {
-      const stage = status === "Delayed" ? 4 : stages.indexOf(status);
-      for (let index = 0; index < stage; index++) {
+    await withTransaction(async () => {
+      const inserted = await run(
+        `INSERT OR IGNORE INTO shipments(id, customer_id, sender, recipient, origin, destination, origin_address, destination_address, weight, distance, dimensions, category, service, charge, status, warehouse_id, agent_id, eta, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '20 × 20 × 20', 'General', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          customer.id,
+          "Demo Customer",
+          recipient,
+          origin,
+          destination,
+          `Demo pickup, ${origin}`,
+          `Demo delivery, ${destination}`,
+          weight,
+          distance,
+          service,
+          charge,
+          status,
+          storage?.id || null,
+          agentId || null,
+          eta,
+          createdAt,
+          currentAt,
+        ],
+      );
+      if (inserted.changes) {
         await run(
-          "INSERT INTO shipment_events(shipment_id, status, occurred_at) VALUES (?, ?, datetime('now', ?))",
-          [id, stages[index], `-${stage - index} hours`],
+          "UPDATE shipment_events SET occurred_at = ? WHERE shipment_id = ? AND status = ?",
+          [currentAt, id, status],
         );
+        for (let index = 0; index < stage; index++) {
+          await run(
+            "INSERT INTO shipment_events(shipment_id, status, occurred_at) VALUES (?, ?, datetime(?, ?))",
+            [id, stages[index], createdAt, `+${index * 4} hours`],
+          );
+        }
       }
-    }
+    });
   }
 }

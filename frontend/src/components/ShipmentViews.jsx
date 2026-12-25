@@ -21,7 +21,7 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { currency, stages, statusClass } from "../workflow.js";
+import { currency, priorities, stages, statusClass } from "../workflow.js";
 
 const cities = {
   Mumbai: [19.076, 72.8777],
@@ -63,7 +63,13 @@ export function ShipmentTable({ shipments, onSelect, compact = false }) {
     .filter(
       (item) =>
         (status === "All statuses" || item.status === status) &&
-        [item.id, item.recipient, item.origin, item.destination]
+        [
+          item.id,
+          item.shipmentNumber,
+          item.recipient,
+          item.origin,
+          item.destination,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -115,7 +121,7 @@ export function ShipmentTable({ shipments, onSelect, compact = false }) {
                   className="table-sort"
                   onClick={() => setAscending(!ascending)}
                 >
-                  Shipment ID{" "}
+                  Tracking ID{" "}
                   <ChevronDown
                     size={13}
                     className={ascending ? "" : "rotate"}
@@ -151,7 +157,10 @@ export function ShipmentTable({ shipments, onSelect, compact = false }) {
                     {item.origin} → {item.destination}
                   </small>
                 </td>
-                <td>{item.service}</td>
+                <td>
+                  {item.service}
+                  <small>{item.priority || "Normal"} priority</small>
+                </td>
                 <td>
                   <StatusPill status={item.status} />
                 </td>
@@ -338,16 +347,13 @@ function AssignmentPanel({
 }
 
 function EstimatedDelivery({ shipment }) {
-  const overdue =
-    shipment.etaAt && new Date(shipment.etaAt).getTime() < Date.now();
+  const prediction = shipment.prediction;
   const risk =
-    shipment.status === "Delivered"
-      ? "Complete"
-      : shipment.status === "Cancelled"
-        ? "Cancelled"
-        : overdue || ["Delayed", "Failed"].includes(shipment.status)
-          ? "Elevated"
-          : "Normal";
+    prediction?.risk ||
+    (["Delayed", "Failed"].includes(shipment.status) ? "High" : "Normal");
+  const arrival = prediction?.predictedAt
+    ? new Date(prediction.predictedAt).toLocaleString()
+    : shipment.eta;
   return (
     <section className="glass-panel module-card">
       <div className="panel-title">
@@ -359,27 +365,68 @@ function EstimatedDelivery({ shipment }) {
           <Clock3 size={22} />
         </span>
       </div>
-      <div className="detail-grid">
+      <div className="delivery-estimate">
+        <span className="round-icon">
+          <Clock3 size={24} />
+        </span>
         <div>
-          <small>Arrival estimate</small>
-          <strong>{shipment.eta}</strong>
+          <small>Predicted arrival</small>
+          <strong>{arrival}</strong>
         </div>
+      </div>
+      <div className="detail-grid">
         <div>
           <small>Delay risk</small>
           <strong>{risk}</strong>
         </div>
         <div>
           <small>Service priority</small>
-          <strong>{shipment.service}</strong>
+          <strong>
+            {shipment.service} · {shipment.priority || "Normal"}
+          </strong>
         </div>
+        {(prediction?.factors || []).map((factor) => (
+          <div key={factor.name}>
+            <small>{factor.name}</small>
+            <strong>{factor.value}</strong>
+          </div>
+        ))}
+      </div>
+      <PreviewNote>Rule-based prediction · estimated timing</PreviewNote>
+    </section>
+  );
+}
+
+function PriorityControl({ shipment, onPriority, saving }) {
+  const [priority, setPriority] = useState(shipment.priority || "Normal");
+  return (
+    <section className="glass-panel module-card">
+      <div className="panel-title">
         <div>
-          <small>Processing stage</small>
-          <strong>{shipment.status}</strong>
+          <h2>Delivery priority</h2>
+          <p>Update the operational queue priority.</p>
         </div>
       </div>
-      <PreviewNote>
-        ETA based on distance and service · risk based on status and ETA
-      </PreviewNote>
+      <label>
+        Priority
+        <select
+          value={priority}
+          onChange={(event) => setPriority(event.target.value)}
+        >
+          {priorities.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        className="button dark-button full-width"
+        disabled={saving || priority === shipment.priority}
+        onClick={() => onPriority(shipment.id, priority)}
+        style={{ marginTop: 12 }}
+      >
+        Save priority <ArrowRight size={17} />
+      </button>
+      <PreviewNote>Originally booked shipping charge is retained.</PreviewNote>
     </section>
   );
 }
@@ -512,6 +559,8 @@ export function TrackingPanel({
   agents = [],
   onSuggest,
   onLookup,
+  onOperation,
+  onPriority,
   saving,
 }) {
   const [query, setQuery] = useState(initialId || shipments[0]?.id || "");
@@ -524,8 +573,10 @@ export function TrackingPanel({
   const [lookupError, setLookupError] = useState("");
   const shipment = onLookup
     ? publicShipment
-    : shipments.find(
-        (item) => item.id.toUpperCase() === selectedId.toUpperCase(),
+    : shipments.find((item) =>
+        [item.id, item.shipmentNumber].some(
+          (value) => value?.toUpperCase() === selectedId.toUpperCase(),
+        ),
       );
   const actions = shipment?.allowedStatuses || [];
   const needsConfirmation =
@@ -589,7 +640,8 @@ export function TrackingPanel({
             <div className="panel-title">
               <div>
                 <span className="muted">Tracking ID</span>
-                <h2>{shipment.id}</h2>
+                <h2 className="tracking-reference">{shipment.id}</h2>
+                <small className="muted">{shipment.shipmentNumber}</small>
               </div>
               <StatusPill status={shipment.status} />
             </div>
@@ -602,8 +654,50 @@ export function TrackingPanel({
                 <strong>{shipment.eta}</strong>
               </div>
             </div>
+            <div className="metric-progress">
+              <span>Shipment progress</span>
+              <strong>
+                {shipment.status === "Delivered"
+                  ? "Complete"
+                  : shipment.status === "Cancelled"
+                    ? "Cancelled"
+                    : shipment.status === "Failed"
+                      ? "Exception"
+                      : `${Math.round((Math.max(0, stages.indexOf(shipment.status === "Delayed" ? "In transit" : shipment.status)) / (stages.length - 1)) * 100)}%`}
+              </strong>
+              <progress
+                max={stages.length - 1}
+                value={Math.max(
+                  0,
+                  stages.indexOf(
+                    shipment.status === "Delayed"
+                      ? "In transit"
+                      : shipment.status,
+                  ),
+                )}
+              />
+            </div>
             <h3>Shipment journey</h3>
             <ShipmentJourney shipment={shipment} />
+            {onOperation &&
+              (shipment.allowedOperations || []).map((operation) => (
+                <button
+                  key={operation}
+                  className="button dark-button full-width"
+                  style={{ marginTop: 8 }}
+                  disabled={saving}
+                  onClick={() => onOperation(shipment.id, operation)}
+                >
+                  {
+                    {
+                      receive: "Receive & verify parcel",
+                      pack: "Confirm packaging",
+                      pickup: "Confirm parcel pickup",
+                    }[operation]
+                  }
+                  <ArrowRight size={17} />
+                </button>
+              ))}
             {onStatusChange &&
               actions
                 .filter((status) => !["Delivered", "Failed"].includes(status))
@@ -678,6 +772,17 @@ export function TrackingPanel({
                     <strong>{currency(shipment.charge)}</strong>
                   </div>
                   <div>
+                    <small>Delivery window</small>
+                    <strong>{shipment.deliveryWindow || "Any time"}</strong>
+                    <small>{shipment.deliveryInstructions}</small>
+                  </div>
+                  {shipment.returnOf && (
+                    <div>
+                      <small>Return of shipment</small>
+                      <strong>{shipment.returnOf}</strong>
+                    </div>
+                  )}
+                  <div>
                     <small>Parcel</small>
                     <strong>
                       {shipment.weight} kg · {shipment.category}
@@ -701,6 +806,14 @@ export function TrackingPanel({
               agents={agents}
               onAssign={onAssign}
               onSuggest={onSuggest}
+              saving={saving}
+            />
+          )}
+          {shipment.canAssign && onPriority && (
+            <PriorityControl
+              key={`${shipment.id}-${shipment.priority}`}
+              shipment={shipment}
+              onPriority={onPriority}
               saving={saving}
             />
           )}
@@ -737,11 +850,14 @@ export function TrackingPanel({
 export function downloadShipments(shipments) {
   const keys = [
     "id",
+    "shipmentNumber",
+    "createdAt",
     "recipient",
     "origin",
     "destination",
     "status",
     "service",
+    "priority",
     "charge",
   ];
   const rows = [

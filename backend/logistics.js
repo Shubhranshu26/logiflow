@@ -1,11 +1,20 @@
 import express from "express";
 import { randomBytes } from "node:crypto";
-import { all, get, run } from "./database.js";
+import { all, get, run, withTransaction } from "./database.js";
 import { requireAuth, allowRoles } from "./middleware/requireAuth.js";
 import { planRoutes } from "./routing.js";
+import {
+  cities,
+  priorities,
+  windows,
+  getRules,
+  getPreferences,
+  listUsers,
+  listFleet,
+  predictDelivery,
+} from "./operationsData.js";
 
 const router = express.Router();
-const cities = ["Mumbai", "Delhi", "Pune", "Bengaluru", "Chennai", "Jaipur"];
 const serviceMultipliers = { Standard: 1, Express: 1.5, "Same-day": 2 };
 const categories = ["General", "Documents", "Fragile", "Electronics"];
 const terminalStatuses = ["Delivered", "Cancelled", "Failed"];
@@ -27,7 +36,7 @@ function route(handler) {
 // Serialize logistics mutations so simultaneous assignments cannot oversubscribe an agent or warehouse.
 let writeQueue = Promise.resolve();
 function write(task) {
-  const result = writeQueue.then(task);
+  const result = writeQueue.then(() => withTransaction(task));
   writeQueue = result.catch(() => {});
   return result;
 }
@@ -50,19 +59,20 @@ const shipmentQuery = `SELECT s.*, w.name AS warehouse_name, a.full_name AS agen
 function allowedStatuses(account, shipment) {
   const { role } = account;
   const { status } = shipment;
-  if (role === "customer" && ["Booked", "Processing"].includes(status))
-    return ["Cancelled"];
+  if (role === "customer" && preDispatch.includes(status)) return ["Cancelled"];
   if (role === "admin") {
     if (status === "Booked") return ["Processing", "Cancelled"];
     if (status === "Failed") return ["Ready for dispatch", "Cancelled"];
     if (["In transit", "Out for delivery"].includes(status)) return ["Delayed"];
   }
   if (role === "warehouse_manager") {
-    if (status === "Processing") return ["Ready for dispatch"];
+    if (status === "Processing" && shipment.received_at && shipment.packed_at)
+      return ["Ready for dispatch"];
     if (status === "Ready for dispatch") return ["In transit"];
   }
   if (role === "delivery_agent") {
-    if (["In transit", "Delayed"].includes(status)) return ["Out for delivery"];
+    if (["In transit", "Delayed"].includes(status) && shipment.picked_up_at)
+      return ["Out for delivery"];
     if (status === "Out for delivery") return ["Delivered", "Failed"];
   }
   return [];
@@ -82,7 +92,10 @@ function formatDate(value) {
 function shipmentRecord(row, history, account) {
   const record = {
     id: row.id,
+    shipmentNumber: `SHP-${row.id.slice(3)}`,
     status: row.status,
+    priority: row.priority,
+    prediction: predictDelivery(row, history),
     origin: row.origin,
     destination: row.destination,
     service: row.service,
@@ -110,6 +123,24 @@ function shipmentRecord(row, history, account) {
     proof: row.proof,
     remarks: row.remarks,
     createdAt: row.created_at,
+    receivedAt: row.received_at,
+    packedAt: row.packed_at,
+    pickedUpAt: row.picked_up_at,
+    deliveryWindow: row.delivery_window,
+    deliveryInstructions: row.delivery_instructions,
+    returnOf: row.return_of_id,
+    allowedOperations:
+      account.role === "warehouse_manager" && row.status === "Processing"
+        ? !row.received_at
+          ? ["receive"]
+          : !row.packed_at
+            ? ["pack"]
+            : []
+        : account.role === "delivery_agent" &&
+            ["In transit", "Delayed"].includes(row.status) &&
+            !row.picked_up_at
+          ? ["pickup"]
+          : [],
     allowedStatuses: allowedStatuses(account, row),
     canAssign:
       account.role === "admin" && !terminalStatuses.includes(row.status),
@@ -149,8 +180,8 @@ async function warehouseOptions() {
 }
 async function agentOptions() {
   return all(`SELECT a.user_id AS id, u.full_name AS name, a.city, a.capacity, a.is_available AS available,
-    u.is_active AS active, COUNT(s.id) AS workload
-    FROM delivery_agents a JOIN users u ON u.id = a.user_id
+    u.is_active AS active, v.registration AS vehicle, v.status AS vehicleStatus, v.payload_kg AS vehiclePayload, COUNT(s.id) AS workload
+    FROM delivery_agents a JOIN users u ON u.id = a.user_id LEFT JOIN fleet_vehicles v ON v.agent_id = a.user_id
     LEFT JOIN shipments s ON s.agent_id = a.user_id AND s.status IN ${activeStatuses}
     GROUP BY a.user_id ORDER BY u.full_name`);
 }
@@ -181,6 +212,8 @@ function chooseAgent(agents, shipment) {
       (item) =>
         item.active &&
         item.available &&
+        item.vehicleStatus !== "Maintenance" &&
+        (!item.vehiclePayload || item.vehiclePayload >= shipment.weight) &&
         item.workload -
           (item.id === shipment.agent_id &&
           !terminalStatuses.includes(shipment.status)
@@ -228,6 +261,8 @@ function requireAgent(agents, id, shipment) {
     !agent ||
     !agent.active ||
     !agent.available ||
+    agent.vehicleStatus === "Maintenance" ||
+    (agent.vehiclePayload && agent.vehiclePayload < shipment.weight) ||
     agent.workload - reserved >= agent.capacity
   )
     throw problem(
@@ -250,7 +285,7 @@ function numberInRange(value, name, min, max) {
     throw problem(400, `${name} must be between ${min} and ${max}.`);
   return number;
 }
-function bookingDetails(body) {
+function bookingDetails(body, rules) {
   const sender = requiredText(body.sender, "sender name", 100);
   const recipient = requiredText(body.recipient, "recipient name", 100);
   if (!cities.includes(body.origin) || !cities.includes(body.destination))
@@ -270,13 +305,30 @@ function bookingDetails(body) {
     throw problem(400, "Choose a parcel category.");
   if (!Object.hasOwn(serviceMultipliers, body.service))
     throw problem(400, "Choose a valid delivery service.");
+  const priority = body.priority || "Normal";
+  if (!priorities.includes(priority))
+    throw problem(400, "Choose a valid priority.");
+  const deliveryWindow = body.deliveryWindow || "Any time";
+  if (!windows.includes(deliveryWindow))
+    throw problem(400, "Choose a valid delivery window.");
+  const instructions =
+    typeof body.deliveryInstructions === "string"
+      ? body.deliveryInstructions.trim().slice(0, 500)
+      : "";
+  const surcharge = {
+    Normal: 1,
+    High: rules.highMultiplier,
+    Urgent: rules.urgentMultiplier,
+  }[priority];
   const charge = Math.round(
-    (65 + weight * 35 + distance * 0.6) * serviceMultipliers[body.service],
+    (rules.baseCharge + weight * rules.perKg + distance * rules.perKm) *
+      serviceMultipliers[body.service] *
+      surcharge,
   );
   const minimumHours = { Standard: 72, Express: 24, "Same-day": 8 }[
     body.service
   ];
-  const hours = Math.max(minimumHours, distance / 50 + 4);
+  const hours = Math.max(minimumHours, distance / 50 + rules.handlingHours);
   const eta = new Date(Date.now() + hours * 3600000).toISOString();
   return {
     sender,
@@ -290,6 +342,9 @@ function bookingDetails(body) {
     dimensions,
     category: body.category,
     service: body.service,
+    priority,
+    deliveryWindow,
+    instructions,
     charge,
     eta,
   };
@@ -363,10 +418,10 @@ router.get(
       })),
     ];
     const supportRequests = await all(
-      `SELECT r.id, r.shipment_id AS shipmentId, r.request_type AS type, r.description, r.status, r.created_at AS createdAt, u.full_name AS requester FROM support_requests r JOIN users u ON u.id = r.user_id WHERE ${account.role === "admin" ? "1=1" : "r.user_id = ?"} ORDER BY r.id DESC`,
+      `SELECT r.id, r.shipment_id AS shipmentId, r.request_type AS type, r.description, r.status, r.created_at AS createdAt, r.return_shipment_id AS returnShipmentId, u.full_name AS requester FROM support_requests r JOIN users u ON u.id = r.user_id WHERE ${account.role === "admin" ? "1=1" : "r.user_id = ?"} ORDER BY r.id DESC`,
       account.role === "admin" ? [] : [account.id],
     );
-    const notifications = events.slice(-12).reverse().map(eventRecord);
+    const notifications = events.slice(-200).reverse().map(eventRecord);
     const routeAgents =
       account.role === "admin"
         ? agents
@@ -382,6 +437,18 @@ router.get(
       supportRequests,
       notifications,
       routes,
+      users: account.role === "admin" ? await listUsers() : [],
+      fleet:
+        account.role === "admin"
+          ? await listFleet()
+          : account.role === "delivery_agent"
+            ? (await listFleet()).filter((v) => v.agentId === account.id)
+            : [],
+      preferences:
+        account.role === "customer" ? await getPreferences(account.id) : null,
+      rules: ["admin", "customer"].includes(account.role)
+        ? await getRules()
+        : null,
     });
   }),
 );
@@ -390,12 +457,12 @@ router.post(
   "/shipments",
   allowRoles("customer"),
   route(async (request, response) => {
-    const details = bookingDetails(request.body || {});
     const id = `LF-${randomBytes(8).toString("hex").toUpperCase()}`;
     const row = await write(async () => {
+      const details = bookingDetails(request.body || {}, await getRules());
       await run(
-        `INSERT INTO shipments(id, customer_id, sender, recipient, origin, destination, origin_address, destination_address, weight, distance, dimensions, category, service, charge, eta)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO shipments(id, customer_id, sender, recipient, origin, destination, origin_address, destination_address, weight, distance, dimensions, category, service, charge, eta, priority, delivery_window, delivery_instructions)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           request.account.id,
@@ -412,6 +479,9 @@ router.post(
           details.service,
           details.charge,
           details.eta,
+          details.priority,
+          details.deliveryWindow,
+          details.instructions,
         ],
       );
       return requireShipment(request.account, id);
@@ -431,6 +501,8 @@ router.get(
       invoice: {
         number: `INV-${shipment.id}`,
         trackingId: shipment.id,
+        shipmentNumber: `SHP-${shipment.id.slice(3)}`,
+        priority: shipment.priority,
         date: formatDate(shipment.created_at),
         sender: shipment.sender,
         recipient: shipment.recipient,
@@ -536,7 +608,12 @@ router.patch(
       if (status === "In transit") {
         const agents = await agentOptions();
         const assigned = agents.find(
-          (item) => item.id === agent && item.active && item.available,
+          (item) =>
+            item.id === agent &&
+            item.active &&
+            item.available &&
+            item.vehicleStatus !== "Maintenance" &&
+            (!item.vehiclePayload || item.vehiclePayload >= shipment.weight),
         );
         agent = assigned
           ? requireAgent(agents, agent, shipment)
@@ -561,13 +638,14 @@ router.patch(
         deliveryRemarks = null;
       }
       const result = await run(
-        `UPDATE shipments SET status = ?, warehouse_id = ?, agent_id = ?, proof = ?, remarks = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ?`,
+        `UPDATE shipments SET status = ?, warehouse_id = ?, agent_id = ?, proof = ?, remarks = ?, picked_up_at = CASE WHEN ? = 'Ready for dispatch' AND status = 'Failed' THEN NULL ELSE picked_up_at END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ?`,
         [
           status,
           warehouse,
           agent,
           deliveryProof,
           deliveryRemarks,
+          status,
           shipment.id,
           shipment.status,
         ],
@@ -604,8 +682,26 @@ router.post(
     const issue = requiredText(description, "issue description", 2000);
     const result = await write(async () => {
       const shipment = await requireShipment(request.account, id);
-      if (type === "Return request" && shipment.status !== "Delivered")
-        throw problem(409, "A return can be requested after delivery.");
+      if (type === "Return request") {
+        if (shipment.status !== "Delivered" || shipment.return_of_id)
+          throw problem(
+            409,
+            "A return can be requested after an original shipment is delivered.",
+          );
+        if (
+          (await get("SELECT id FROM shipments WHERE return_of_id = ?", [
+            shipment.id,
+          ])) ||
+          (await get(
+            "SELECT id FROM support_requests WHERE shipment_id = ? AND request_type = 'Return request' AND status = 'Open'",
+            [shipment.id],
+          ))
+        )
+          throw problem(
+            409,
+            "A return is already being processed for this shipment.",
+          );
+      }
       return run(
         "INSERT INTO support_requests(user_id, shipment_id, request_type, description) VALUES (?, ?, ?, ?)",
         [request.account.id, shipment.id, type, issue],
@@ -623,13 +719,28 @@ router.patch(
   route(async (request, response) => {
     if (request.body?.status !== "Resolved")
       throw problem(400, "Choose a valid support status.");
-    const result = await run(
-      "UPDATE support_requests SET status = 'Resolved' WHERE id = ?",
-      [request.params.id],
+    const result = await write(() =>
+      run(
+        "UPDATE support_requests SET status = 'Resolved' WHERE id = ? AND status = 'Open'",
+        [request.params.id],
+      ),
     );
     if (!result.changes) throw problem(404, "Support request not found.");
     response.json({ message: "Support request resolved." });
   }),
 );
 
+export {
+  problem,
+  route,
+  write,
+  requireShipment,
+  shipmentRecord,
+  shipmentHistory,
+  requiredText,
+  numberInRange,
+  optionalId,
+  warehouseOptions,
+  agentOptions,
+};
 export default router;

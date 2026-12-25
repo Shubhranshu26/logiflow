@@ -1,18 +1,37 @@
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
+import "dotenv/config";
 import session from "express-session";
 
 import authRouter from "./auth.js";
-import { initializeDatabase } from "./database.js";
+import { DatabaseSessionStore } from "./sessionStore.js";
+import { demoMode, initializeApplication } from "./bootstrap.js";
 import { requireAuth } from "./middleware/requireAuth.js";
-import { seedDemoUsers, seedOperations } from "./seed.js";
 import logisticsRouter from "./logistics.js";
-dotenv.config();
+import operationsRouter from "./operations.js";
 
 const app = express();
 
 const PORT = process.env.PORT || 5001;
+const secureCookies =
+  Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
+if (secureCookies) app.set("trust proxy", 1);
+
+app.use("/api", (request, response, next) => {
+  response.set("Cache-Control", "no-store");
+  initializeApplication().then(
+    () => next(),
+    (error) => {
+      console.error("Logistics initialization failed:", error.message);
+      response
+        .status(503)
+        .json({
+          message:
+            "The logistics service is temporarily unavailable. Please try again later.",
+        });
+    },
+  );
+});
 
 app.use(
   cors({
@@ -25,13 +44,14 @@ app.use(express.json());
 
 app.use(
   session({
-    secret: process.env.SESSION_SECRET,
+    secret: process.env.SESSION_SECRET || "unconfigured-secret",
+    store: new DatabaseSessionStore(),
     resave: false,
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
       sameSite: "lax",
-      secure: false,
+      secure: secureCookies,
       maxAge: 1000 * 60 * 60 * 24,
     },
   }),
@@ -42,6 +62,7 @@ app.use("/api/auth", authRouter);
 app.get("/api/health", (request, response) => {
   response.status(200).json({
     message: "Smart Logistics API is running",
+    demoAccounts: demoMode(),
   });
 });
 
@@ -59,6 +80,7 @@ app.get("/api/dashboard", requireAuth, (request, response) => {
   });
 });
 
+app.use("/api/operations", operationsRouter);
 app.use("/api", logisticsRouter);
 
 app.use((error, request, response, next) => {
@@ -70,19 +92,19 @@ app.use((error, request, response, next) => {
   });
 });
 
-async function startServer() {
-  try {
-    await initializeDatabase();
-    await seedDemoUsers();
-    await seedOperations();
+export default app;
 
-    app.listen(PORT, () => {
-      console.log(`Server is running at http://localhost:${PORT}`);
+if (!process.env.VERCEL) {
+  initializeApplication()
+    .then(() => {
+      const server = app.listen(PORT, () =>
+        console.log(
+          `Server is running at http://localhost:${server.address().port}`,
+        ),
+      );
+    })
+    .catch((error) => {
+      console.error("Server startup failed:", error.message);
+      process.exit(1);
     });
-  } catch (error) {
-    console.error("Server startup failed:", error.message);
-    process.exit(1);
-  }
 }
-
-startServer();

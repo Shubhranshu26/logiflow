@@ -16,11 +16,14 @@ export const roleConfig = {
       ["overview", "Overview", "LayoutDashboard"],
       ["shipments", "Shipments", "Package"],
       ["warehouses", "Warehouses", "Warehouse"],
-      ["team", "Team & agents", "Users"],
+      ["team", "People & agents", "Users"],
+      ["fleet", "Fleet management", "Truck"],
+      ["rules", "Delivery rules", "Settings2"],
       ["tracking", "Tracking", "MapPin"],
       ["routes", "Route planning", "Route"],
       ["reports", "Analytics & reports", "ChartNoAxesCombined"],
       ["support", "Support & returns", "MessageCircle"],
+      ["notifications", "Notifications", "Bell"],
     ],
     primary: "shipments",
     primaryLabel: "Review shipments",
@@ -34,7 +37,9 @@ export const roleConfig = {
       ["shipments", "My shipments", "Package"],
       ["tracking", "Track shipment", "MapPin"],
       ["invoices", "Invoices", "ReceiptText"],
+      ["preferences", "Delivery preferences", "Settings2"],
       ["support", "Support & returns", "MessageCircle"],
+      ["notifications", "Notifications", "Bell"],
     ],
     primary: "book",
     primaryLabel: "New shipment",
@@ -50,6 +55,7 @@ export const roleConfig = {
       ["dispatch", "Dispatch", "Truck"],
       ["warehouses", "My warehouse", "Warehouse"],
       ["tracking", "Shipment records", "MapPin"],
+      ["notifications", "Notifications", "Bell"],
     ],
     primary: "incoming",
     primaryLabel: "Receive parcels",
@@ -62,9 +68,11 @@ export const roleConfig = {
       ["overview", "Overview", "LayoutDashboard"],
       ["assignments", "Assigned deliveries", "Package"],
       ["routes", "My routes", "Route"],
+      ["fleet", "My vehicle", "Truck"],
       ["tracking", "Tracking", "MapPin"],
       ["history", "Delivery history", "History"],
       ["support", "Delivery support", "MessageCircle"],
+      ["notifications", "Notifications", "Bell"],
     ],
     primary: "assignments",
     primaryLabel: "View assignments",
@@ -91,3 +99,20 @@ export function statusClass(status) {
     return "danger";
   return "pending";
 }
+
+export const cities = [
+  "Mumbai",
+  "Delhi",
+  "Pune",
+  "Bengaluru",
+  "Chennai",
+  "Jaipur",
+];
+export const priorities = ["Normal", "High", "Urgent"];
+export const services = ["Standard", "Express", "Same-day"];
+export const deliveryWindows = [
+  "Any time",
+  "Morning (9 AM–12 PM)",
+  "Afternoon (12–5 PM)",
+  "Evening (5–8 PM)",
+];

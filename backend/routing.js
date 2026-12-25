@@ -7,6 +7,7 @@ const locations = {
   Jaipur: [26.9124, 75.7873],
 };
 const servicePriority = { "Same-day": 0, Express: 1, Standard: 2 };
+const priorityOrder = { Urgent: 0, High: 1, Normal: 2 };
 const plannedStatuses = [
   "Ready for dispatch",
   "In transit",
@@ -44,6 +45,8 @@ export function planRoutes(shipments, agents) {
       while (remaining.length && current) {
         remaining.sort(
           (a, b) =>
+            priorityOrder[a.priority || "Normal"] -
+              priorityOrder[b.priority || "Normal"] ||
             servicePriority[a.service] - servicePriority[b.service] ||
             estimateDistance(current, a.destination) -
               estimateDistance(current, b.destination),
