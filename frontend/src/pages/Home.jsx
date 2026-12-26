@@ -1,118 +1,311 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, MapPin, ScanLine } from "lucide-react";
-import PublicNav from "../components/PublicNav.jsx";
-import { cities, roleConfig } from "../workflow.js";
-import { logisticsApi } from "../api.js";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  deliveryHours,
-  estimateDistance,
-} from "../../../shared/routeEstimate.mjs";
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  CircleDot,
+  Globe2,
+  MapPin,
+  Menu,
+  Package,
+  Route,
+  Truck,
+  Warehouse,
+  X,
+} from "lucide-react";
+import Brand from "../components/Brand.jsx";
 
-function ParcelLookup() {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function lookup(event) {
-    event.preventDefault();
-    const id = new FormData(event.currentTarget).get("id").trim();
-    if (!id) return setError("Enter your tracking ID.");
-    setBusy(true);
-    setError("");
-    try {
-      const { shipment } = await logisticsApi.track(id);
-      navigate("/track", { state: { shipment } });
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+const services = [
+  {
+    icon: Package,
+    title: "Effortless shipping",
+    description:
+      "Book your parcel, choose a delivery service and estimate your shipping costs in one place.",
+    link: "Start shipping",
+    to: "/register",
+    color: "green",
+  },
+  {
+    icon: Warehouse,
+    title: "Organised warehousing",
+    description:
+      "Connect incoming parcels, inventory and dispatch operations through one coordinated workspace.",
+    link: "Explore the workflow",
+    to: "#workflow",
+    color: "blue",
+  },
+  {
+    icon: Route,
+    title: "Smarter deliveries",
+    description:
+      "Follow each shipment through its journey with tracking, delivery planning and status updates.",
+    link: "Explore tracking",
+    to: "/track",
+    color: "cream",
+  },
+];
+
+const steps = [
+  {
+    icon: Package,
+    title: "Book",
+    text: "Create your shipment and choose a service.",
+  },
+  {
+    icon: Warehouse,
+    title: "Process",
+    text: "Review, receive and prepare the parcel.",
+  },
+  {
+    icon: Truck,
+    title: "Deliver",
+    text: "Assign a route and coordinate dispatch.",
+  },
+  {
+    icon: Check,
+    title: "Confirm",
+    text: "Track progress and confirm arrival.",
+  },
+];
+
+export function PublicNav({ user, compact = false }) {
+  const [open, setOpen] = useState(false);
   return (
-    <form className="lookup-slip" onSubmit={lookup}>
-      <label htmlFor="parcel-id">
-        <ScanLine size={20} /> Track a parcel
-      </label>
-      <div>
-        <input
-          id="parcel-id"
-          name="id"
-          placeholder="Enter tracking ID"
-          required
-        />
-        <button aria-label="Look up shipment" disabled={busy}>
-          {busy ? "…" : <ArrowRight size={22} />}
-        </button>
+    <header className={`public-nav ${compact ? "public-nav-compact" : ""}`}>
+      <Brand light={!compact} />
+      <nav
+        className={open ? "public-links is-open" : "public-links"}
+        aria-label="Main navigation"
+      >
+        <Link to="/" onClick={() => setOpen(false)}>
+          Home
+        </Link>
+        <a href="/#services" onClick={() => setOpen(false)}>
+          Solutions
+        </a>
+        <a href="/#workflow" onClick={() => setOpen(false)}>
+          How it works
+        </a>
+        <Link to="/track" onClick={() => setOpen(false)}>
+          Track shipment
+        </Link>
+      </nav>
+      <Link className="button nav-signin" to={user ? "/dashboard" : "/login"}>
+        {user ? "Workspace" : "Sign in"} <ArrowUpRight size={17} />
+      </Link>
+      <button
+        className="menu-toggle icon-button"
+        onClick={() => setOpen(!open)}
+        aria-label={open ? "Close navigation" : "Open navigation"}
+        aria-expanded={open}
+      >
+        {open ? <X /> : <Menu />}
+      </button>
+    </header>
+  );
+}
+
+function DeliveryCard() {
+  return (
+    <div className="hero-tracking glass-dark">
+      <div className="tracking-head">
+        <span className="hero-tracking-icon">
+          <Package size={23} />
+        </span>
+        <div>
+          <small>Shipment preview</small>
+          <strong>LF-20481</strong>
+        </div>
+        <span className="live-badge">
+          <span /> In transit
+        </span>
       </div>
-      {error && <p role="alert">{error}</p>}
-    </form>
+      <div className="hero-route">
+        <div>
+          <MapPin size={15} /> Mumbai
+        </div>
+        <div className="route-line">
+          <span />
+          <Truck size={19} />
+          <span />
+        </div>
+        <div>
+          Delhi <CircleDot size={15} />
+        </div>
+      </div>
+      <div className="tracking-meter">
+        <span />
+      </div>
+      <div className="tracking-foot">
+        <span>On the way</span>
+        <span>
+          Estimated arrival <b>Tomorrow</b>
+        </span>
+      </div>
+    </div>
   );
 }
 
 export default function Home({ user }) {
-  const [origin, setOrigin] = useState("Mumbai");
-  const [destination, setDestination] = useState("Pune");
-  const distance = estimateDistance(origin, destination);
-  const bookingLink = user
-    ? `/dashboard/${roleConfig[user.role].primary}`
-    : "/register";
+  useEffect(() => {
+    if (window.location.hash)
+      document.querySelector(window.location.hash)?.scrollIntoView();
+    const observer = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("revealed");
+            observer.unobserve(entry.target);
+          }
+        }),
+      { threshold: 0.12 },
+    );
+    document
+      .querySelectorAll(".reveal")
+      .forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <main className="dispatch-page">
-      <PublicNav user={user} />
-      <section className="dispatch-cover" id="services">
-        <img src="/images/logistics-hero.jpg" alt="" />
-        <div className="dispatch-intro">
-          <h1>
-            Where’s your
-            <br />
-            <em>parcel headed?</em>
-          </h1>
-          <p>Book a pickup, find a parcel or plan your next delivery.</p>
-          <Link className="site-action" to={bookingLink}>
-            {user ? roleConfig[user.role].primaryLabel : "Book a shipment"}{" "}
-            <ArrowUpRight size={18} />
-          </Link>
+    <main className="home-page">
+      <section className="home-hero">
+        <PublicNav user={user} />
+        <div className="hero-content">
+          <div className="hero-copy">
+            <div className="hero-kicker">
+              <span /> CONNECTED LOGISTICS
+            </div>
+            <h1>
+              Moving goods.
+              <br />
+              <em>Moving forward.</em>
+            </h1>
+            <p>
+              From the first booking to the final doorstep, bring your entire
+              logistics journey together in one intelligent platform.
+            </p>
+            <div className="hero-actions">
+              <Link
+                className="button primary-button"
+                to={user ? "/dashboard" : "/register"}
+              >
+                Get started <ArrowUpRight size={20} />
+              </Link>
+              <Link className="button glass-button" to="/track">
+                Track a shipment <ArrowRight size={18} />
+              </Link>
+            </div>
+          </div>
+          <DeliveryCard />
         </div>
-        <ParcelLookup />
+        <div className="hero-bottom">
+          <span>
+            <Globe2 size={18} /> One platform. Every destination.
+          </span>
+          <a href="#services" className="scroll-link">
+            Explore <ArrowDown size={18} />
+          </a>
+        </div>
       </section>
-      <section className="route-board" id="workflow">
-        <div>
-          <MapPin size={24} />
-          <h2>Plan your route</h2>
+      <section className="home-section services-section" id="services">
+        <div className="section-heading reveal">
+          <div>
+            <div className="section-kicker">
+              <span /> THE LOGIFLOW EXPERIENCE
+            </div>
+            <h2>
+              Every mile.
+              <br /> <em>In sync.</em>
+            </h2>
+          </div>
           <p>
-            Explore our six delivery cities. Distances are estimates between
-            city centers.
+            Designed to make the complex simple, from the customer who sends a
+            parcel to the teams that keep it moving.
           </p>
         </div>
-        <div className="route-fields">
-          <label>
-            Pickup city
-            <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
-              {cities.map((city) => (
-                <option key={city}>{city}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Destination city
-            <select
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
+        <div className="services-grid">
+          {services.map(({ icon: Icon, ...service }) => (
+            <article
+              className={`service-card service-${service.color} reveal`}
+              key={service.title}
             >
-              {cities.map((city) => (
-                <option key={city}>{city}</option>
-              ))}
-            </select>
-          </label>
-          <output aria-live="polite">
-            {distance.toLocaleString()} km{" "}
-            <span>
-              Approx. {Math.ceil(deliveryHours(distance, "Standard"))} hours by
-              Standard service
-            </span>
-          </output>
+              <span className="service-icon">
+                <Icon size={34} strokeWidth={1.55} />
+              </span>
+              <div>
+                <h3>{service.title}</h3>
+                <p>{service.description}</p>
+              </div>
+              {service.to.startsWith("#") ? (
+                <a className="service-link" href={service.to}>
+                  {service.link}
+                  <ArrowUpRight size={19} />
+                </a>
+              ) : (
+                <Link className="service-link" to={service.to}>
+                  {service.link}
+                  <ArrowUpRight size={19} />
+                </Link>
+              )}
+            </article>
+          ))}
         </div>
       </section>
+      <section className="workflow-section home-section" id="workflow">
+        <div className="section-heading reveal">
+          <div>
+            <div className="section-kicker">
+              <span /> HOW IT WORKS
+            </div>
+            <h2>
+              A better way
+              <br />
+              to <em>get there.</em>
+            </h2>
+          </div>
+          <p>
+            Four connected stages guide a parcel from booking and warehouse
+            processing to dispatch and delivery confirmation.
+          </p>
+        </div>
+        <div className="workflow-steps reveal">
+          {steps.map(({ icon: Icon, title, text }, index) => (
+            <article key={title}>
+              <span className="step-icon">
+                <Icon size={27} strokeWidth={1.75} />
+              </span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+              {index !== steps.length - 1 && (
+                <ChevronRight className="step-arrow" />
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+      <section className="home-cta">
+        <div>
+          <h2>Ready to get moving?</h2>
+          <p>Your next shipment starts here.</p>
+        </div>
+        <Link
+          to={user ? "/dashboard" : "/register"}
+          className="button primary-button"
+        >
+          Open your workspace <ArrowUpRight size={20} />
+        </Link>
+      </section>
+      <footer className="home-footer">
+        <Brand />
+        <span>Smart Logistics Management Platform</span>
+        <div>
+          <Link to="/track">Tracking</Link>
+          <Link to="/login">Sign in</Link>
+        </div>
+      </footer>
     </main>
   );
 }

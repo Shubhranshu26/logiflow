@@ -553,7 +553,6 @@ const actionLabels = {
 export function TrackingPanel({
   shipments,
   initialId = "",
-  initialPublicShipment = null,
   onStatusChange,
   onAssign,
   warehouses = [],
@@ -568,7 +567,7 @@ export function TrackingPanel({
   const [selectedId, setSelectedId] = useState(
     initialId || shipments[0]?.id || "",
   );
-  const [publicShipment, setPublicShipment] = useState(initialPublicShipment);
+  const [publicShipment, setPublicShipment] = useState(null);
   const [searched, setSearched] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState("");
