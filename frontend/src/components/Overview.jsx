@@ -99,6 +99,7 @@ export default function Overview({
   selectShipment,
 }) {
   const stats = statCards(shipments, user.role);
+  const delayed = shipments.filter((item) => item.status === "Delayed");
   return (
     <>
       <section className="desk-intro">
@@ -110,6 +111,19 @@ export default function Overview({
           {config.primaryLabel} <ArrowUpRight size={18} />
         </button>
       </section>
+      {delayed.length > 0 && (
+        <button
+          className="delay-alert"
+          onClick={() => selectShipment(delayed[0].id)}
+        >
+          <Clock3 size={18} />{" "}
+          <span>
+            {delayed.length} delayed{" "}
+            {delayed.length === 1 ? "shipment" : "shipments"}
+          </span>
+          <strong>Open {delayed[0].id} →</strong>
+        </button>
+      )}
       <div className="stats-grid">
         {stats.map(([label, value, Icon, color]) => (
           <article className="glass-panel stat-card" key={label}>

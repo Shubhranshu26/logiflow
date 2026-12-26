@@ -10,7 +10,11 @@ export default function AuthLayout({ title, subtitle, children }) {
           <p className="auth-subtitle">{subtitle}</p>
           {children}
         </section>
-        <img src="/images/logistics-hero.jpg" alt="" />
+        <aside className="account-photo">
+          <a href="/track">
+            <span>Already sent a parcel?</span>Track a shipment ↗
+          </a>
+        </aside>
       </div>
     </main>
   );

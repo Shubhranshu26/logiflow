@@ -4,7 +4,7 @@
   --ink: #202e37;
   --muted: #59666a;
   --border: #d7d6ce;
-  --rust: #a94428;
+  --rust: #244b3e;
   --display: Georgia, "Times New Roman", serif;
 }
 
@@ -48,99 +48,196 @@ body,
   font-weight: 700;
 }
 .site-action:hover {
-  background: #88371f;
+  background: #39634f;
 }
 .dispatch-page,
 .account-page,
 .public-track {
   padding: 0 clamp(16px, 5vw, 84px) 48px;
 }
+/* The photo sits behind both the headline and the parcel lookup. */
 .dispatch-cover,
-.coverage,
-.handoffs,
+.route-board,
 .account-layout {
   max-width: 1280px;
   margin-inline: auto;
 }
-.dispatch-cover,
-.account-layout {
-  display: grid;
-  grid-template-columns: 1fr 1.1fr;
-}
 .dispatch-cover {
-  margin-top: 34px;
-  background: #ebe4d6;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 28px;
+  min-height: clamp(440px, 58vh, 660px);
+  margin-top: 18px;
+  padding: clamp(26px, 4vw, 64px);
+  border-radius: 24px;
+  color: white;
+  background: #152a28;
 }
-.dispatch-intro {
-  padding: clamp(28px, 5vw, 80px);
-  align-self: center;
+.dispatch-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+  z-index: -2;
+}
+.dispatch-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #09241ee3, transparent 85%),
+    linear-gradient(0deg, #0c221ce0, transparent 76%);
 }
 .dispatch-intro h1,
 .account-form h1,
 .public-track-content > h1,
-.desk-intro h2,
-.handoffs h2 {
-  font: 500 clamp(2.6rem, 5vw, 5.6rem) / 1.02 var(--display);
-  letter-spacing: -0.045em;
+.desk-intro h2 {
+  font:
+    700 clamp(3.2rem, 6.4vw, 6.8rem) / 0.96 "Manrope",
+    sans-serif;
+  letter-spacing: -0.075em;
+}
+.dispatch-intro h1 em {
+  color: #e2ff87;
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: -0.065em;
 }
 .dispatch-intro p {
-  margin: 22px 0 30px;
-  max-width: 34ch;
-  line-height: 1.65;
+  max-width: 33ch;
+  line-height: 1.5;
+  margin: 20px 0 22px;
 }
-.dispatch-cover img,
-.account-layout > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 63% center;
+.dispatch-intro .site-action,
+.desk-intro .site-action {
+  background: #deff86;
+  color: #183329;
 }
-.coverage {
-  padding: 20px 0;
+.lookup-slip {
+  width: min(100%, 320px);
+  padding: 20px;
+  background: #fafff1e8;
+  color: #162f28;
+  border: 1px solid #ffffffa6;
+  border-radius: 16px;
+  backdrop-filter: blur(16px);
+}
+.lookup-slip label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.lookup-slip > div {
+  display: flex;
+  margin-top: 12px;
+  border-bottom: 1px solid #526958;
+}
+.lookup-slip input {
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+}
+.lookup-slip button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  flex: none;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: #244b3e;
+  color: white;
+}
+.lookup-slip p {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: #923812;
+}
+.route-board {
+  margin-top: 22px;
+  padding: clamp(22px, 3vw, 44px);
+  background: #203c34;
+  color: #f4f7e8;
+  border-radius: 20px;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 32px;
+}
+.route-board h2 {
+  font: 500 clamp(2rem, 4vw, 3.5rem) / 1.04 var(--display);
+  margin: 8px 0;
+}
+.route-board p {
+  color: #d2ded5;
+  max-width: 38ch;
+}
+.route-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-content: center;
+}
+.route-fields label {
+  color: #eff5e9;
+}
+.route-fields select {
+  background: #f7f7ea;
+}
+.route-fields output {
+  grid-column: 1/-1;
+  border-top: 1px dashed #89a295;
+  padding-top: 12px;
   display: flex;
   align-items: baseline;
-  gap: 24px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  color: #deff86;
+  font:
+    600 1.8rem "Manrope",
+    sans-serif;
 }
-.coverage h2 {
-  font-size: 0.92rem;
-  letter-spacing: 0;
-}
-.coverage p {
-  color: var(--muted);
-}
-.handoffs {
-  padding: clamp(36px, 6vw, 84px) 0;
-  display: grid;
-  grid-template-columns: 1fr 1.1fr;
-  gap: 24px;
-}
-.handoffs h2 {
-  font-size: clamp(2rem, 4vw, 3.8rem);
-  max-width: 12ch;
-}
-.handoffs dl {
-  margin: 0;
-}
-.handoffs dl div {
-  border-top: 1px solid var(--border);
-  padding: 16px 0;
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 16px;
-}
-.handoffs dt {
-  font-weight: 700;
-}
-.handoffs dd {
-  margin: 0;
-  line-height: 1.55;
-  color: var(--muted);
+.route-fields output span {
+  font:
+    400 0.86rem "DM Sans",
+    sans-serif;
+  color: #e4eada;
 }
 .account-layout {
-  margin-top: 36px;
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  margin-top: 30px;
   background: #fffefa;
+}
+.account-photo {
+  display: flex;
+  align-items: flex-end;
+  padding: 30px;
+  min-height: 440px;
+  background:
+    linear-gradient(0deg, #122e28c9, transparent 58%),
+    url("/images/logistics-hero.jpg") 65% center/cover;
+}
+.account-photo a {
+  display: grid;
+  gap: 5px;
+  color: white;
+  font: 500 2.2rem var(--display);
+}
+.account-photo a span {
+  font:
+    600 0.88rem "DM Sans",
+    sans-serif;
+  color: #e6ffb1;
 }
 .account-form {
   width: 100%;
@@ -235,7 +332,7 @@ textarea,
 }
 .dark-button:hover,
 .auth-submit:hover {
-  background: #88371f;
+  background: #39634f;
 }
 .data-table thead {
   background: #f1eee7;
@@ -253,23 +350,20 @@ textarea,
   .site-bar .brand {
     font-size: 1.3rem;
   }
-  .dispatch-cover,
-  .account-layout,
-  .handoffs {
+  .dispatch-cover {
+    min-height: 420px;
+    gap: 22px;
+  }
+  .lookup-slip {
+    width: 100%;
+  }
+  .route-board,
+  .account-layout {
     grid-template-columns: 1fr;
   }
-  .dispatch-cover,
-  .account-layout {
-    margin-top: 18px;
-  }
-  .dispatch-cover img {
-    height: clamp(170px, 48vw, 310px);
-  }
-  .account-layout > img {
-    display: none;
-  }
-  .coverage {
-    gap: 7px;
+  .account-photo {
+    min-height: 145px;
+    padding: 20px;
   }
 }
 .panel-title h2,
@@ -311,4 +405,89 @@ textarea,
 }
 .quote-total strong {
   font-variant-numeric: tabular-nums;
+}
+.site-bar .site-action,
+.site-action,
+.button.dark-button {
+  border-radius: 12px;
+}
+.dashboard-shell {
+  background: linear-gradient(135deg, #e9efe5, #f7f6ef 55%);
+}
+.dashboard-shell .sidebar {
+  background: #183c33;
+  border-radius: 18px;
+}
+.sidebar .nav-item.active {
+  color: #203a2f;
+  background: #ddf3ae;
+}
+.desk-intro {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  padding: clamp(24px, 3.5vw, 54px);
+  min-height: 178px;
+  margin-bottom: 18px;
+  border-radius: 18px;
+  color: white;
+  background:
+    linear-gradient(90deg, #12382ef7 8%, #153e34cf 58%, #122c2360),
+    url("/images/logistics-hero.jpg") center 58% / cover;
+}
+.desk-intro p {
+  color: #e1eee3;
+}
+.delay-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  text-align: left;
+  border: 1px solid #d7b88a;
+  border-radius: 12px;
+  background: #fff1d9;
+  color: #654617;
+}
+.delay-alert strong {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.dashboard-shell .glass-panel,
+.public-track .glass-panel {
+  border-radius: 14px;
+}
+.dashboard-shell .stat-card {
+  border-top: 0;
+  border-left: 4px solid #76a78c;
+}
+.quote-card .quote-total {
+  background: #183c33;
+  padding: 20px;
+  border-radius: 12px;
+}
+.quote-card .quote-total small,
+.quote-card .quote-total strong {
+  color: #e0ffab;
+}
+.public-track-content {
+  background: linear-gradient(140deg, #173d34, #264740);
+  padding: clamp(18px, 3.5vw, 48px);
+  border-radius: 20px;
+}
+.public-track-content > h1,
+.public-track-content > .back-link {
+  color: #f8f6e8;
+}
+.public-track-content > p {
+  color: #d3e6d7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dispatch-intro,
+  .lookup-slip {
+    animation: rise 0.45s ease-out both;
+  }
 }

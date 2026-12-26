@@ -1,10 +1,11 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import PublicNav from "../components/PublicNav.jsx";
 import { PreviewNote, TrackingPanel } from "../components/ShipmentViews.jsx";
 import { logisticsApi } from "../api.js";
 
 export default function Track({ user, demoAccounts }) {
+  const { state, key } = useLocation();
   return (
     <main className="public-track">
       <PublicNav user={user} />
@@ -17,7 +18,13 @@ export default function Track({ user, demoAccounts }) {
         {demoAccounts && (
           <PreviewNote>Try demo tracking ID LF-20481</PreviewNote>
         )}
-        <TrackingPanel shipments={[]} onLookup={logisticsApi.track} />
+        <TrackingPanel
+          key={key}
+          initialPublicShipment={state?.shipment}
+          initialId={state?.shipment?.id}
+          shipments={[]}
+          onLookup={logisticsApi.track}
+        />
       </section>
     </main>
   );
