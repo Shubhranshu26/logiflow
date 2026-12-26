@@ -1,3 +1,4 @@
+import { estimateDistance, deliveryHours } from "../shared/routeEstimate.mjs";
 import express from "express";
 import { randomBytes } from "node:crypto";
 import { all, get, run, withTransaction } from "./database.js";
@@ -297,7 +298,7 @@ function bookingDetails(body, rules) {
     500,
   );
   const weight = numberInRange(body.weight, "Weight", 0.1, 100);
-  const distance = numberInRange(body.distance, "Distance", 1, 5000);
+  const distance = numberInRange(body.distance ?? estimateDistance(body.origin, body.destination), "Distance", 1, 5000);
   if (body.origin === body.destination && distance > 100)
     throw problem(400, "Check the estimated distance for this local shipment.");
   const dimensions = requiredText(body.dimensions, "dimensions", 100);
@@ -325,10 +326,7 @@ function bookingDetails(body, rules) {
       serviceMultipliers[body.service] *
       surcharge,
   );
-  const minimumHours = { Standard: 72, Express: 24, "Same-day": 8 }[
-    body.service
-  ];
-  const hours = Math.max(minimumHours, distance / 50 + rules.handlingHours);
+  const hours = deliveryHours(distance, body.service, rules.handlingHours);
   const eta = new Date(Date.now() + hours * 3600000).toISOString();
   return {
     sender,

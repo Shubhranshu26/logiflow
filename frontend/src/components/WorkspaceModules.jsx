@@ -1,3 +1,4 @@
+import { estimateDistance, deliveryHours } from "../../../shared/routeEstimate.mjs";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -27,7 +28,6 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
     originAddress: "",
     destinationAddress: "",
     weight: "1",
-    distance: "1400",
     dimensions: "",
     category: "General",
     service: preferences?.service || "Standard",
@@ -49,10 +49,12 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
     High: rates.highMultiplier,
     Urgent: rates.urgentMultiplier,
   }[form.priority];
+  const distance = estimateDistance(form.origin, form.destination);
+  const hours = deliveryHours(distance, form.service, rates.handlingHours);
   const estimate = Math.round(
     (rates.baseCharge +
       Number(form.weight) * rates.perKg +
-      Number(form.distance) * rates.perKm) *
+      distance * rates.perKm) *
       multiplier *
       priorityMultiplier,
   );
@@ -63,10 +65,6 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
   });
   async function submit(event) {
     event.preventDefault();
-    if (form.origin === form.destination && Number(form.distance) > 100) {
-      setError("Check the estimated distance for this local shipment.");
-      return;
-    }
     setError("");
     const result = await onCreate({ ...form, weight: Number(form.weight) });
     if (!result)
@@ -148,13 +146,11 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
           </label>
           <label>
             Estimated distance (km)
-            <input
-              type="number"
-              min="1"
-              max="5000"
-              {...field("distance")}
-              required
-            />
+            <input name="distance" value={distance} readOnly />
+          </label>
+          <label>
+            Estimated delivery time
+            <input value={`About ${Math.ceil(hours)} hours`} readOnly />
           </label>
           <label>
             Dimensions (cm)
@@ -233,7 +229,7 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
           <Truck size={24} />
         </span>
         <h2>Shipping estimate</h2>
-        <p>Estimated quote based on the details entered.</p>
+        <p>Distance is approximate and based on city centers.</p>
         <div className="quote-total">
           <small>Estimated total</small>
           <strong>{currency(estimate)}</strong>
@@ -249,7 +245,10 @@ export function BookingForm({ onCreate, saving, rules, preferences }) {
             Parcel weight <b>{form.weight || 0} kg</b>
           </span>
           <span>
-            Distance <b>{form.distance || 0} km</b>
+            Distance <b>{distance} km</b>
+          </span>
+          <span>
+            Estimated delivery <b>{Math.ceil(hours)} hr</b>
           </span>
         </div>
         <button className="button dark-button full-width" disabled={saving}>

@@ -114,7 +114,6 @@ const details = {
   originAddress: "Pickup test address",
   destinationAddress: "Destination test address",
   weight: 2,
-  distance: 150,
   dimensions: "20 × 20 × 20",
   category: "General",
   service: "Standard",
@@ -234,6 +233,7 @@ test("all four roles complete booking, assignment, dispatch, delivery and return
       )
     ).data.shipment;
     const id = booking.id;
+    assert.equal(booking.distance, 150);
     assert.equal(booking.charge, 225);
     assert.equal(booking.status, "Booked");
     assert.ok(
