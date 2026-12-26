@@ -7,9 +7,6 @@ import {
   Boxes,
   CalendarDays,
   ChartNoAxesCombined,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
   History,
   LayoutDashboard,
   LogOut,
@@ -30,14 +27,11 @@ import {
   X,
 } from "lucide-react";
 import { authApi, logisticsApi, operationsApi } from "../api.js";
+import Overview from "../components/Overview.jsx";
+import BookingForm from "../components/BookingForm.jsx";
 import Brand from "../components/Brand.jsx";
+import { TrackingPanel } from "../components/ShipmentViews.jsx";
 import {
-  PreviewNote,
-  ShipmentTable,
-  TrackingPanel,
-} from "../components/ShipmentViews.jsx";
-import {
-  BookingForm,
   InvoiceView,
   RouteView,
   ShipmentModule,
@@ -75,191 +69,6 @@ const icons = {
   Settings2,
   Bell,
 };
-
-function statCards(shipments, role) {
-  const count = (...statuses) =>
-    shipments.filter((shipment) => statuses.includes(shipment.status)).length;
-  if (role === "warehouse_manager")
-    return [
-      ["Incoming", count("Booked", "Processing"), PackageOpen, "mint"],
-      ["Ready for dispatch", count("Ready for dispatch"), Boxes, "blue"],
-      ["Dispatched", count("In transit", "Out for delivery"), Truck, "lilac"],
-      ["Delayed", count("Delayed"), Clock3, "peach"],
-    ];
-  if (role === "delivery_agent")
-    return [
-      ["Assigned deliveries", shipments.length, Package, "mint"],
-      ["On route", count("In transit", "Out for delivery"), Truck, "blue"],
-      ["Delivered", count("Delivered"), CheckCircle2, "lilac"],
-      ["Delayed", count("Delayed"), Clock3, "peach"],
-    ];
-  return [
-    [
-      role === "customer" ? "My shipments" : "Total shipments",
-      shipments.length,
-      Package,
-      "mint",
-    ],
-    ["In transit", count("In transit", "Out for delivery"), Truck, "blue"],
-    ["Delivered", count("Delivered"), CheckCircle2, "lilac"],
-    [
-      "Pending",
-      count("Booked", "Processing", "Ready for dispatch"),
-      Clock3,
-      "peach",
-    ],
-  ];
-}
-
-function StatusChart({ shipments }) {
-  const groups = [
-    { label: "Delivered", color: "#34a284", statuses: ["Delivered"] },
-    {
-      label: "In transit",
-      color: "#6f9fdf",
-      statuses: ["In transit", "Out for delivery"],
-    },
-    {
-      label: "Pending",
-      color: "#e9ba63",
-      statuses: ["Booked", "Processing", "Ready for dispatch"],
-    },
-    {
-      label: "Exceptions",
-      color: "#e69189",
-      statuses: ["Delayed", "Cancelled", "Failed"],
-    },
-  ].map((group) => ({
-    ...group,
-    value: shipments.filter((item) => group.statuses.includes(item.status))
-      .length,
-  }));
-  let start = 0;
-  const segments = groups
-    .filter((group) => group.value > 0)
-    .map((group) => {
-      const end = start + (group.value / Math.max(shipments.length, 1)) * 100;
-      const segment = `${group.color} ${start}% ${end}%`;
-      start = end;
-      return segment;
-    });
-  const background = segments.length
-    ? `conic-gradient(${segments.join(",")})`
-    : "#e2e9e6";
-  return (
-    <section className="glass-panel overview-chart">
-      <div className="panel-title">
-        <div>
-          <h2>Shipment status</h2>
-          <p>Current overview</p>
-        </div>
-        <span className="round-icon">
-          <ChartNoAxesCombined size={21} />
-        </span>
-      </div>
-      <div className="donut-chart" style={{ background }}>
-        <div>
-          <strong>{shipments.length}</strong>
-          <small>Shipments</small>
-        </div>
-      </div>
-      <div className="chart-legend">
-        {groups.map((group) => (
-          <div key={group.label}>
-            <span className="legend-dot" style={{ background: group.color }} />
-            <span>{group.label}</span>
-            <strong>{group.value}</strong>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Overview({ user, config, shipments, go, selectShipment }) {
-  const stats = statCards(shipments, user.role);
-  return (
-    <>
-      <section className="dashboard-hero">
-        <div>
-          <span className="dashboard-hero-kicker">
-            <ShieldCheck size={15} /> {config.name} workspace
-          </span>
-          <h2>
-            Good to see you,
-            <br />
-            {user.fullName.split(" ")[0]}.
-          </h2>
-          <p>{config.description}</p>
-          <button
-            className="button primary-button"
-            onClick={() => go(config.primary)}
-          >
-            {config.primaryLabel}
-            <ArrowUpRight size={18} />
-          </button>
-        </div>
-        <div className="dashboard-hero-tag glass-dark">
-          <span className="status-light" />
-          <span>Account connected</span>
-          <ShieldCheck size={19} />
-        </div>
-      </section>
-      <div className="overview-heading">
-        <h2>Operations overview</h2>
-        <PreviewNote>Database records</PreviewNote>
-      </div>
-      <div className="stats-grid">
-        {stats.map(([label, value, Icon, color]) => (
-          <article className="glass-panel stat-card" key={label}>
-            <div>
-              <span className={`stat-icon ${color}`}>
-                <Icon size={22} strokeWidth={1.75} />
-              </span>
-              <ArrowUpRight className="stat-arrow" size={17} />
-            </div>
-            <small>{label}</small>
-            <strong>{String(value).padStart(2, "0")}</strong>
-          </article>
-        ))}
-      </div>
-      <div className="overview-grid">
-        <section className="glass-panel recent-shipments">
-          <div className="panel-title">
-            <div>
-              <h2>
-                {user.role === "delivery_agent"
-                  ? "Recent assignments"
-                  : "Recent shipments"}
-              </h2>
-              <p>Your latest shipment records</p>
-            </div>
-            <button
-              className="text-button"
-              onClick={() =>
-                go(
-                  user.role === "delivery_agent"
-                    ? "assignments"
-                    : user.role === "warehouse_manager"
-                      ? "incoming"
-                      : "shipments",
-                )
-              }
-            >
-              View all <ArrowRight size={16} />
-            </button>
-          </div>
-          <ShipmentTable
-            shipments={shipments}
-            onSelect={selectShipment}
-            compact
-          />
-        </section>
-        <StatusChart shipments={shipments} />
-      </div>
-    </>
-  );
-}
 
 export default function Dashboard({ user, onLogout }) {
   const navigate = useNavigate();
@@ -600,10 +409,8 @@ export default function Dashboard({ user, onLogout }) {
             <strong>{config.name}</strong>
             <small>Workspace</small>
           </div>
-          <ChevronDown size={16} />
         </div>
         <nav aria-label="Workspace navigation">
-          <span className="nav-caption">WORKSPACE</span>
           {config.sections.map(([id, label, icon]) => {
             const Icon = icons[icon];
             return (
@@ -765,11 +572,6 @@ export default function Dashboard({ user, onLogout }) {
           <p className="form-error" role="alert">
             {error || loadError}
           </p>
-        )}
-        {section !== "overview" && workspace && (
-          <div className="workspace-preview">
-            <PreviewNote>Database connected · changes saved</PreviewNote>
-          </div>
         )}
         <div className="dashboard-view" key={section}>
           {renderSection()}

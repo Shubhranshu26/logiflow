@@ -39,8 +39,8 @@ export default function Register({ onAuthenticated }) {
 
   return (
     <AuthLayout
-      title="Let's get moving."
-      subtitle="Create a customer account to get started."
+      title="Create an account"
+      subtitle="Book a shipment and keep your tracking IDs in one place."
     >
       <form className="auth-form" onSubmit={handleSubmit}>
         <label>
